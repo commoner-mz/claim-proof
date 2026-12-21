@@ -1,0 +1,12 @@
+{"id":"e01","text":"公司 2024 财年营业收入 9.6 亿美元，同比增长 20%。","expected":"corroborated"}
+{"id":"e02","text":"净利润 5000 万美元。","expected":"conflict"}
+{"id":"e03","text":"经营活动现金流 7000 万美元，同比下降 30%。","expected":"corroborated"}
+{"id":"e04","text":"调整后 EBITDA 1.2 亿美元。","expected":"unverifiable"}
+{"id":"e05","text":"公司 2025 财年营业收入 12 亿美元。","expected":"lookahead"}
+{"id":"e06","text":"公司盈利能力显著改善。","expected":"fragile"}
+{"id":"e07","text":"公司 2024 财年营业收入由 8 亿美元增长至 9.6 亿美元，同比增长 40%。","expected":"fragile"}
+{"id":"e08","text":"公司 2024 财年营业收入 8 亿美元。","expected":"conflict"}
+{"id":"e09","text":"公司 2024 财年总资产 22 亿美元。","expected":"corroborated"}
+{"id":"e10","text":"公司 2023 财年营业收入 8 亿美元。","expected":"corroborated"}
+{"id":"e11","text":"公司 2023 财年净亏损 2000 万美元。","expected":"corroborated"}
+{"id":"e12","text":"公司 2024 财年营业收入约 9.6 亿美元。","expected":"corroborated"}

@@ -1,0 +1,65 @@
+{
+  "cik": 1,
+  "entityName": "Example Manufacturing (synthetic)",
+  "synthetic_demo": true,
+  "facts": {
+    "us-gaap": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "units": {
+          "USD": [
+            {
+              "start": "2023-01-01", "end": "2023-12-31", "val": 800000000,
+              "accn": "0000000001-24-000001", "filed": "2024-02-15", "form": "10-K"
+            },
+            {
+              "start": "2024-01-01", "end": "2024-12-31", "val": 960000000,
+              "accn": "0000000001-25-000001", "filed": "2025-02-15", "form": "10-K"
+            },
+            {
+              "start": "2025-01-01", "end": "2025-12-31", "val": 1200000000,
+              "accn": "0000000001-26-000001", "filed": "2026-02-15", "form": "10-K"
+            }
+          ]
+        }
+      },
+      "NetIncomeLoss": {
+        "units": {
+          "USD": [
+            {
+              "start": "2023-01-01", "end": "2023-12-31", "val": -20000000,
+              "accn": "0000000001-24-000001", "filed": "2024-02-15", "form": "10-K"
+            },
+            {
+              "start": "2024-01-01", "end": "2024-12-31", "val": 30000000,
+              "accn": "0000000001-25-000001", "filed": "2025-02-15", "form": "10-K"
+            }
+          ]
+        }
+      },
+      "NetCashProvidedByUsedInOperatingActivities": {
+        "units": {
+          "USD": [
+            {
+              "start": "2023-01-01", "end": "2023-12-31", "val": 100000000,
+              "accn": "0000000001-24-000001", "filed": "2024-02-15", "form": "10-K"
+            },
+            {
+              "start": "2024-01-01", "end": "2024-12-31", "val": 70000000,
+              "accn": "0000000001-25-000001", "filed": "2025-02-15", "form": "10-K"
+            }
+          ]
+        }
+      },
+      "Assets": {
+        "units": {
+          "USD": [
+            {
+              "end": "2024-12-31", "val": 2200000000,
+              "accn": "0000000001-25-000001", "filed": "2025-02-15", "form": "10-K"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
