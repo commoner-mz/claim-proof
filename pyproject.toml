@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claimproof"
-version = "0.1.0"
+version = "0.2.0"
 description = "研报验尸官：把每一条数字断言对回当时的原始披露"
 readme = "README.md"
 requires-python = ">=3.10"

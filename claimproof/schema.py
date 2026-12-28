@@ -15,7 +15,7 @@ class Verdict(str, Enum):
     """终审结论。顺序即严重度，从最坏到最好。"""
 
     CONFLICT = "conflict"          # 数字与原始披露对不上
-    LOOKAHEAD = "lookahead"        # 时间悖论：研报日期那天，这个数还没披露
+    LOOKAHEAD = "lookahead"        # 当前证据集仅有截止日之后的记录
     UNVERIFIABLE = "unverifiable"  # 没有可映射的标签，或找不到无歧义的披露
     FRAGILE = "fragile"            # 数字对得上，但口径 / 增长率 / 表述有疑问
     CORROBORATED = "corroborated"  # 有原始披露背书
@@ -23,7 +23,7 @@ class Verdict(str, Enum):
 
 VERDICT_LABEL = {
     Verdict.CONFLICT: "与披露冲突",
-    Verdict.LOOKAHEAD: "时间悖论",
+    Verdict.LOOKAHEAD: "披露晚于截止日",
     Verdict.UNVERIFIABLE: "无法溯源",
     Verdict.FRAGILE: "口径存疑",
     Verdict.CORROBORATED: "披露背书",
@@ -83,6 +83,10 @@ class Evidence:
     url: str = ""
     growth_computed: float | None = None
     growth_stated: float | None = None
+    form: str = ""
+    prior_url: str = ""
+    prior_value: float | None = None
+    prior_filed: str = ""
     growth_ok: bool | None = None
 
     @property

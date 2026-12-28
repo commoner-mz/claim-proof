@@ -5,17 +5,18 @@
 
 沿用 FilingDiff 的四条硬规则：
   1. 同一个 US-GAAP tag、同一个单位才可比；
-  2. 流量指标限 10-K、330–380 天年度期间；
+  2. 流量指标限 10-K 或已结构化的年度 8-K、330–380 天年度期间；
   3. 每期取最早符合条件的披露，不用后来的重述静默覆盖；
   4. 同一文件出现冲突取值就标记不可比较。
 
 新增的一条是 as-of 门控：研报日期之后才披露的事实不算证据，
-而是单独判为「时间悖论」——这不是数字写错，是整个结论不可能在那个日期得出。
+仅说明当前数据集的时间边界。
 """
 
 from __future__ import annotations
 
 from datetime import date
+from math import isfinite
 from typing import Any
 
 from .schema import Claim, Evidence, Kind
@@ -42,9 +43,21 @@ def _candidates(
 
     out: list[dict[str, Any]] = []
     for item in values:
-        if item.get("form") != "10-K" or not item.get("filed") or not item.get("accn"):
+        if item.get("form") not in ("10-K", "8-K") or not item.get("filed") or not item.get("accn"):
             continue
         end = item.get("end", "")
+        try:
+            if any(date.fromisoformat(d).isoformat() != d for d in (end, item["filed"])):
+                continue
+            instant = tag in {"Assets", "Liabilities", "StockholdersEquity"}
+            if instant != (not item.get("start")):
+                continue
+            if not instant:
+                date.fromisoformat(item["start"])
+            if not isfinite(item["val"]):
+                continue
+        except (ValueError, TypeError, KeyError):
+            continue
         if exact_end:
             if end != exact_end:
                 continue
@@ -72,6 +85,7 @@ def _pack(fact: dict[str, Any], cik: Any, currency: str, status: str = "matched"
     return Evidence(
         status=status,
         tag="",  # 由 verify 填入，避免同一条事实被误标成别的标签
+        form=fact["form"],
         disclosed=fact["val"],
         currency=currency,
         accn=fact["accn"],
@@ -131,37 +145,35 @@ def verify(
         )
 
     as_of = as_of or meta.get("as_of") or None
-    cik = facts.get("cik", 0)
+    cik = str(facts.get("cik", ""))
+    expected = str(meta.get("cik", ""))
+    if (not all(x.isascii() and x.isdigit() and 1 <= len(x) <= 10 for x in (cik, expected))
+            or int(cik) == 0 or int(cik) != int(expected)):
+        return Evidence(status="unavailable", reason="研报与事实库的 CIK 缺失、无效或不一致")
+    if not as_of or date.fromisoformat(as_of).isoformat() != as_of:
+        return Evidence(status="unavailable", reason="缺少有效的研报截止日期 as_of")
+    future = []
+    ambiguous = False
     stated = _stated_value(claim)
 
+    if stated is None and claim.value.get("growth_pct") is None:
+        return Evidence(status="unavailable", reason="未识别可验证的金额或增速")
     for tag in tags:
         exact_end = _year_end(meta, year)
         pool = _candidates(facts, tag, year, exact_end, currency)
         if not pool:
             continue
 
-        # 时间悖论：候选事实存在，但全部在研报日期之后才披露。
-        gated = [x for x in pool if not as_of or x["filed"] <= as_of]
+        gated = [x for x in pool if x["filed"] <= as_of]
         if not gated:
-            earliest = min(x["filed"] for x in pool)
-            return Evidence(
-                status="lookahead",
-                reason=(
-                    f"研报日期 {as_of} 早于最早披露日 {earliest}；"
-                    f"这个数字在研报发出时还不存在，属于时间悖论"
-                ),
-                tag=tag,
-                stated=stated,
-                currency=currency,
-                period_end=exact_end or str(year),
-                filed=earliest,
-                url=_fact_url(cik, pool[0]["accn"]),
-            )
+            future.append((pool[0]["filed"], tag, pool[0]))
+            continue
 
         first = gated[0]
         same = [x for x in gated if x["accn"] == first["accn"]]
         if len({(x.get("start"), x["val"]) for x in same}) != 1:
-            continue  # 同一文件里取值冲突：换下一个候选标签
+            ambiguous = True
+            continue
 
         ev = _pack(first, cik, currency)
         ev.tag = tag
@@ -179,14 +191,29 @@ def verify(
 
         growth_pct = claim.value.get("growth_pct")
         direction = claim.value.get("growth_dir", 0)
-        if growth_pct is not None and direction:
-            prior_year = year - 1
-            prior_end = _year_end(meta, prior_year)
-            prior_pool = _candidates(facts, tag, prior_year, prior_end, currency)
-            prior_ok = [x for x in prior_pool if not as_of or x["filed"] <= as_of]
-            if prior_ok and prior_ok[0]["val"] != 0:
-                prior = prior_ok[0]["val"]
-                computed = (first["val"] - prior) / abs(prior) * 100
+        baseline = claim.value.get("stated_prior")
+        if growth_pct is not None or baseline is not None:
+            prior_pool = _candidates(facts, tag, year - 1, _year_end(meta, year - 1), currency)
+            visible = [x for x in prior_pool if x["filed"] <= as_of]
+            same_prior = [x for x in visible if x["accn"] == visible[0]["accn"]]
+            if len({(x.get("start"), x["end"], x["val"]) for x in same_prior}) != 1:
+                ev.status = "unavailable"
+                ev.reason = "截止日内缺少唯一的同口径基期数据，无法验证同比"
+                return ev
+            prior = visible[0]["val"]
+            ev.prior_value = prior
+            ev.prior_url = _fact_url(cik, visible[0]["accn"])
+            ev.prior_filed = visible[0]["filed"]
+            if baseline is not None and abs(baseline - prior) > max(abs(prior) * _VALUE_TOLERANCE, 1):
+                ev.status = "conflict"
+                ev.reason = f"文中基期金额 {baseline:,} 与披露值 {prior:,} 不符"
+                return ev
+            if growth_pct is not None:
+                if prior <= 0 or not direction:
+                    ev.status = "unavailable"
+                    ev.reason = "基期非正或增速方向不明，无法核验常规同比"
+                    return ev
+                computed = (first["val"] - prior) / prior * 100
                 written = growth_pct * direction
                 ev.growth_computed = round(computed, 2)
                 ev.growth_stated = written
@@ -198,6 +225,12 @@ def verify(
                     )
         return ev
 
+    if future and not ambiguous:
+        filed, tag, item = min(future, key=lambda x: x[0])
+        return Evidence(status="lookahead", tag=tag, stated=stated, currency=currency,
+                        period_end=item["end"], filed=filed, form=item["form"], accn=item["accn"],
+                        url=_fact_url(cik, item["accn"]),
+                        reason=f"截至 {as_of} 未找到可用记录，所查最早文件日期为 {filed}，请核对更早公告")
     return Evidence(
         status="unavailable",
         reason="在 US-GAAP 事实库里找不到期间、表单和口径都匹配的无歧义披露",

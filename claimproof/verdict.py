@@ -48,7 +48,7 @@ def judge(
         finding = evidence.reason or "研报数字与原始披露不一致"
     elif evidence.status == "lookahead":
         verdict = Verdict.LOOKAHEAD
-        finding = evidence.reason or "研报日期那天，这个数字还没披露"
+        finding = evidence.reason or "所查记录晚于研报日期"
     elif evidence.status == "unavailable":
         verdict = Verdict.UNVERIFIABLE
         finding = evidence.reason or "找不到可核对的原始披露"
@@ -65,11 +65,11 @@ def judge(
         finding = "金额、期间与原披露一致；追问层不影响已由原始文件证明的结论"
 
     if verdict is Verdict.CONFLICT:
-        fix = "改数字，或删掉这句。原始披露只有一个值，不能有第二个。"
+        fix = "核对原始披露、基期和后续修订，注明所用版本。"
     elif verdict is Verdict.LOOKAHEAD:
-        fix = "把研报日期改到披露日之后，或删掉这个尚未发生的数。"
+        fix = "保留原研报日期，查找截至当日的业绩公告或标注证据不足。"
     elif verdict is Verdict.UNVERIFIABLE:
-        fix = "补上可映射的报表科目与报告期；映射不了就明确写成「管理层口径，未经审计」。"
+        fix = "核对公司 CIK、期间、指标和基期来源，补齐证据后再引用。"
     elif verdict is Verdict.FRAGILE:
         fix = "补口径、补报告期、补原始披露链接；补不齐就改成定性表述。"
     else:

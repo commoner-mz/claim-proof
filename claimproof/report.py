@@ -63,7 +63,7 @@ def to_markdown(report: AuditReport) -> str:
         "",
         f"- 来源：`{report.source}`",
         f"- 研报日期 / as-of：`{report.as_of or '未指定'}`",
-        f"- 可溯源率：**{report.traceable_pct}%** · 注水指数：**{report.water_index}/100** · 时间悖论：**{report.lookahead_count}**",
+        f"- 可溯源率：**{report.traceable_pct}%** · 注水指数：**{report.water_index}/100** · 披露晚于截止日：**{report.lookahead_count}**",
         "",
     ]
     if report.top_questions:
@@ -93,6 +93,10 @@ def _evidence_chips(c: ClaimReport) -> str:
         chips.append(f"<span class='chip'>研报：{_esc(fmt_amount(stated, c.claim.value.get('currency', 'USD')))}</span>")
     if ev.disclosed is not None:
         chips.append(f"<span class='chip'>披露：{_esc(fmt_amount(ev.disclosed, ev.currency))}</span>")
+    if ev.form:
+        chips.append(f"<span class='chip'>{_esc(ev.form)}</span>")
+    if ev.prior_url:
+        chips.append(f"<a class='chip' href='{_esc(ev.prior_url)}'>基期 {_esc(ev.prior_filed)} · {_esc(fmt_amount(ev.prior_value, ev.currency))}</a>")
     if ev.tag:
         chips.append(f"<span class='chip'><code>{_esc(ev.tag)}</code></span>")
     if ev.period_end:
@@ -149,13 +153,13 @@ def to_html(report: AuditReport) -> str:
 <div class="metrics">
 <div class="metric"><b>{report.traceable_pct}%</b><span>可溯源率（数字断言）</span></div>
 <div class="metric"><b>{report.water_index}</b><span>注水指数 / 100</span></div>
-<div class="metric"><b>{report.lookahead_count}</b><span>时间悖论</span></div>
+<div class="metric"><b>{report.lookahead_count}</b><span>披露晚于截止日</span></div>
 </div>
 <h2>三个最致命的问题</h2><ol>{questions or "<li>没有被判定为高风险的断言。</li>"}</ol>
-<h2>逐条结论 · 每条都带原始披露链接</h2>
+<h2>逐条结论与可用证据</h2>
 {items}
-<footer>证据门控：同一 US-GAAP 标签、同一单位、10-K、330–380 天年度期间；每期取最早符合条件的披露；
-研报日期之后才披露的事实判为时间悖论。US-GAAP 标签匹配不等于会计口径完全一致，解读前请阅读原文件。<br>
+<footer>证据门控：同一 US-GAAP 标签、同一单位、10-K 或结构化 8-K，流量指标覆盖 330–380 天；每期取最早符合条件的披露；
+时间判断仅覆盖所查文件，可能存在更早公告。US-GAAP 标签匹配不等于会计口径完全一致，解读前请阅读原文件。<br>
 本报告只判断「这个数字有没有当时的原始披露背书」，不判断投资价值，不构成投资建议。</footer>
 </main></body></html>
 """

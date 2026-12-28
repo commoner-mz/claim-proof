@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         f"可溯源率 {report.traceable_pct}% · 注水指数 {report.water_index}/100 · "
-        f"时间悖论 {report.lookahead_count} · {len(report.claims)} 条断言"
+        f"披露晚于截止日 {report.lookahead_count} · {len(report.claims)} 条断言"
     )
     for c in report.flagged[:5]:
         print(f"  {c.mark} {c.claim.id} [{c.score:>3}] {c.claim.text[:42]}")

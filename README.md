@@ -1,35 +1,26 @@
-# ClaimProof · 研报验尸官
+# ClaimProof · 研报数字核验
 
-**研报里的每个数字，都必须能回答：在我发出这份报告的那一天，这个数真的存在吗？**
+**Could the analyst have cited this number on the report date?**
 
-> TradingAgents 让六个 Agent 吵完再下单。这个仓库做相反的事：
-> 它不预测股价，也不写研报。它把已经写好的研报逐句拆开，
-> 把每个数字对回**当时的**原始披露 —— 对不上、没有、或者那时候还没披露，就标红。
->
-> Zero dependencies · Runs offline · Evidence down to the filing accession.
+Check Chinese research notes against dated SEC facts. Run offline, inspect both sides of a growth calculation and export HTML or JSON.
 
----
+## 苹果年报公布前一天，能引用全年收入吗？
 
-## 为什么需要这个
+苹果在 [2024-10-31 的 8-K 附件](https://www.sec.gov/Archives/edgar/data/320193/000032019324000120/a8-kex991q4202409282024.htm)中公布全年净销售额 391,035 百万美元，[10-K](https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/0000320193-24-000123-index.html) 于次日提交。以下命令使用同一句研报和同一份离线数据。
 
-一份研报可以同时犯三种错，而且看起来都很专业：
+```bash
+python -m claimproof audit examples/apple.md --facts examples/apple.json --as-of 2024-10-30 --out out/before.html
+python -m claimproof audit examples/apple.md --facts examples/apple.json --as-of 2024-10-31 --out out/after.html
+```
 
-| 错误类型 | 例子 | 传统工具 | ClaimProof |
-|---|---|---|---|
-| 数字写错 | 净利润写 5000 万，10-K 里是 3000 万 | 语法检查看不出来 | 🔴 `conflict`，附原始披露链接 |
-| 时间悖论 | 2025 年 3 月的研报引用 2026 年 2 月才披露的年报 | 几乎无人检查 | 🔴 `lookahead`，点名 earliest filed date |
-| 无法溯源 | "调整后 EBITDA 1.2 亿美元" | 让 LLM 编一段解释 | 🔴 `unverifiable`，拒绝拿相近标签糊上去 |
+前一天仅找到晚于截止日的记录。公告当日可引用 8-K。样例手工摘录并统一映射为 Revenues，单位由百万美元换为美元。联网模式读取 Company Facts，不自动解析 8-K 正文或附件。日期按日末计算，无法判断盘中可用性。
 
-第二种最危险。它不是"数字算错"，而是**整个结论在那个日期不可能得出**——
-GPT-5 在受控实验里有 76% 的金融事实答对率，却只承认自己知道 38%；
-要求模型"假装站在过去回答"，只会改变它的说法，不会改变它知道的东西。[^1]
-
----
+研报头需提供与数据一致的 cik 和 as_of（或命令行指定日期）。同比必须能找到同标签、截止日内、无冲突的正基数。JSON 和 HTML 保留基期来源。
 
 ## 30 秒离线演示
 
 ```bash
-git clone <this-repo> && cd claim-proof
+cd claim-proof
 
 python -m claimproof audit examples/sample-note.md \
   --facts examples/demo-facts.json --out out/report.html
@@ -38,7 +29,7 @@ python -m claimproof audit examples/sample-note.md \
 打开 `out/report.html`。演示数据是**明确标注的虚构公司和数字**，
 文件链接仅用于展示格式。同目录的 `report.json` 保留机器可读证据。
 
-演示跑出 6 条断言，五种结论各占一个：
+演示跑出 6 条断言，覆盖五种结论：
 
 | # | 研报表述 | 结论 | 证据 |
 |---|---|---|---|
@@ -46,10 +37,10 @@ python -m claimproof audit examples/sample-note.md \
 | c02 | 净利润 5000 万美元，同比大幅改善 | 🔴 与披露冲突 | 10-K 为 3000 万，差 2000 万 |
 | c03 | 经营活动现金流 7000 万美元，同比下降 30% | 🟢 披露背书 | 1 亿→7000 万，反算 -30% |
 | c04 | 调整后 EBITDA 1.2 亿美元 | 🔴 无法溯源 | 无对应 US-GAAP 标签，不猜 |
-| c05 | 2025 财年营业收入 12 亿美元 | 🔴 时间悖论 | 研报日 2025-03-01，最早披露日 2026-02-15 |
+| c05 | 2025 财年营业收入 12 亿美元 | 🔴 披露晚于截止日 | 研报日 2025-03-01，最早披露日 2026-02-15 |
 | c06 | 盈利能力显著改善，行业地位持续领先 | 🟡 口径存疑 | 定性表述，三层追问后没有可核对对象 |
 
-结果：`可溯源率 40% · 注水指数 63/100 · 时间悖论 1`。
+结果：`可溯源率 40% · 注水指数 63/100 · 披露晚于截止日 1`。
 
 ---
 
@@ -57,17 +48,17 @@ python -m claimproof audit examples/sample-note.md \
 
 ```bash
 export SEC_USER_AGENT='Your Name your-email@example.com'
-python -m claimproof audit note.md --ticker AAPL --as-of 2025-03-01 --out out/report.html
+python -m claimproof audit examples/apple.md --ticker AAPL --as-of 2025-03-01 --out out/report.html
 ```
 
 研报 frontmatter 用极简 YAML（不引入 PyYAML）：
 
 ```yaml
 ---
-entity: Example Manufacturing (synthetic)
-cik: 1
-fiscal_year_end: 2024-12-31
-prior_year_end: 2023-12-31
+entity: Apple Inc.
+cik: 320193
+fiscal_year_end: 2024-09-28
+prior_year_end: 2023-09-30
 as_of: 2025-03-01
 currency: USD
 ---
@@ -91,14 +82,9 @@ currency: USD
 
 该确定性的时候用概率，是工程判断的缺失，不是先进。
 
-### 2. 时间悖论是独立结论，不混进"数字错误"
+### 2. 日期只约束所查证据
 
-`conflict` 是数字写错，`lookahead` 是结论不可能在那个时间成立。
-两者的修法完全不同：前者改数字，后者改日期或删掉这句。
-
-门控规则：一条事实进入可见状态的充要条件是 `filed ≤ as_of`。
-如果某期间的所有候选事实都在研报日之后才披露，直接判 `lookahead`，
-并把最早披露日写进理由——不是"查不到"，而是"那时候还没有"。
+`lookahead` 表示所查候选文件都晚于截止日。更早的公告可能已公开相同数字。保留研报原日期并核查其他来源。
 
 ### 3. 映射不了就承认映射不了
 
@@ -128,7 +114,7 @@ extract ── 指标 / 金额 / 期间 / 增长率 ──► Claim
    ├── rules ─── 算术复核（由 A 增至 B 却写同比 40%？）
    │
    ├── evidence ─► US-GAAP 事实库
-   │                 ├ 同 tag 同单位、10-K、330–380 天
+   │                 ├ 同 tag 同单位、10-K / 8-K、330–380 天
    │                 ├ 每期取最早披露，不用重述覆盖
    │                 └ filed ≤ as_of 门控 ──► lookahead
    │
@@ -183,7 +169,7 @@ OPENAI_API_KEY=... python eval/run_eval.py --provider openai
 
 ## 当前边界
 
-- 只覆盖 SEC US-GAAP 年度事实（10-K）。A 股/港股、季度、币种换算都没有。
+- 覆盖结构化年度 10-K 和 8-K 数据。A 股/港股、季度、币种换算都没有。
 - 来源定位到 filing index，尚未定位页码或表格单元格。
 - 相同 US-GAAP tag 不保证合并范围或会计政策一致；标签匹配 ≠ 口径相同。
 - 中文数量级和指标映射是正则 + 显式表，覆盖面是短板：隐性贡献、多步推理、非标 KPI 抽不出来。
